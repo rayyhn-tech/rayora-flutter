@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 
 import 'akun.dart';
 import 'halaman.dart';
+import 'kabar.dart';
 import 'mini.dart';
 import 'pemutar.dart';
 import 'sumber.dart';
@@ -25,6 +28,9 @@ Future<void> main() async {
     await muatSuka();
     await muatHitungan();
     await muatAkun();
+    pantauPerubahan();
+    unawaited(sinkronAwal());
+    unawaited(muatKabar());
     await muatDaftarPutar();
     katalog.value = await sumber.ambil();
     await pemutar.muat(katalog.value);
@@ -68,6 +74,23 @@ class Kerangka extends StatefulWidget {
 
 class _KerangkaState extends State<Kerangka> {
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    kabar.addListener(_umumkan);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _umumkan());
+  }
+
+  @override
+  void dispose() {
+    kabar.removeListener(_umumkan);
+    super.dispose();
+  }
+
+  void _umumkan() {
+    if (mounted) tampilkanKabar(context);
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'akun.dart';
 import 'umum.dart';
+import 'wrapped.dart';
 
 class HalamanPengaturan extends StatelessWidget {
   const HalamanPengaturan({super.key});
@@ -28,6 +29,11 @@ class HalamanPengaturan extends StatelessWidget {
           onTap: () => _buka(context, const HalamanStatistik()),
         ),
         ListTile(
+          leading: const Icon(Icons.auto_awesome_rounded),
+          title: const Text('Wrapped'),
+          onTap: () => _buka(context, const HalamanWrapped()),
+        ),
+        ListTile(
           leading: const Icon(Icons.feedback_outlined),
           title: const Text('Kirim masukan'),
           onTap: () => showDialog<void>(
@@ -38,6 +44,29 @@ class HalamanPengaturan extends StatelessWidget {
           title: Text(u == null ? 'Ke halaman masuk' : 'Keluar'),
           onTap: () async {
             await pemutar.pause();
+            try {
+              await cadangkan();
+            } catch (_) {
+              if (!context.mounted) return;
+              final tetap = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  backgroundColor: panel,
+                  title: const Text('Cadangan gagal'),
+                  content: const Text(
+                      'Kalau tetap keluar, perubahan terakhir di HP ini hilang.'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text('Batal')),
+                    FilledButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: const Text('Tetap keluar')),
+                  ],
+                ),
+              );
+              if (tetap != true) return;
+            }
             if (context.mounted) {
               Navigator.of(context).popUntil((r) => r.isFirst);
             }

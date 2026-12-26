@@ -1,9 +1,11 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 
+import 'kabar.dart';
 import 'mini.dart';
 import 'pengaturan.dart';
 import 'umum.dart';
+import 'wrapped.dart';
 
 Widget _judul(String teks) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
@@ -70,6 +72,8 @@ class HalamanBeranda extends StatelessWidget {
                   ),
                 ]),
               ),
+              const BannerKabar(),
+              const BannerWrapped(),
               if (lagu.isEmpty) const _Kosong('Belum ada lagu'),
               GridView.count(
                 crossAxisCount: 2,

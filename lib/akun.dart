@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -102,27 +104,42 @@ Future<void> masuk(String email, String sandi, {String? namaBaru}) async {
   final u = Pengguna('${d['localId']}', nama, email, '${d['refreshToken']}');
   final p = await SharedPreferences.getInstance();
   await p.setStringList('akun', [u.uid, u.nama, u.email, u.kunci]);
+  await p.setBool('pulih', false);
   pengguna.value = u;
+  unawaited(sinkronAwal());
 }
 
 Future<void> lupaSandi(String email) =>
     _auth('sendOobCode', {'requestType': 'PASSWORD_RESET', 'email': email});
 
 Future<void> keluar() async {
+  _tunda?.cancel();
   final p = await SharedPreferences.getInstance();
+  final adaAkun = pengguna.value != null;
   await p.remove('akun');
+  await p.remove('pulih');
   pengguna.value = null;
+  // Data akun dihapus dari HP supaya tidak terbawa ke akun berikutnya.
+  if (adaAkun) await hapusDataLokal();
   tamu.value = false;
 }
+
+Future<String> _token(Pengguna u) async {
+  final c = await _cfg();
+  final t = await _kirim(
+      'https://securetoken.googleapis.com/v1/token?key=${c['apiKey']}',
+      {'grant_type': 'refresh_token', 'refresh_token': u.kunci});
+  return '${t['id_token']}';
+}
+
+String _pendek(String s) => s.length > 59 ? s.substring(0, 59) : s;
 
 /// Kirim masukan ke dashboard admin Rayora.
 Future<void> kirimMasukan(String jenis, String isi) async {
   final u = pengguna.value;
   if (u == null) throw const GagalAkun('Masuk dulu untuk mengirim masukan.');
   final c = await _cfg();
-  final t = await _kirim(
-      'https://securetoken.googleapis.com/v1/token?key=${c['apiKey']}',
-      {'grant_type': 'refresh_token', 'refresh_token': u.kunci});
+  final token = await _token(u);
   final akar = 'projects/${c['projectId']}/databases/(default)/documents';
   final id = '${u.uid}-${DateTime.now().millisecondsSinceEpoch}';
   Map<String, String> teks(String s) => {'stringValue': s};
@@ -135,7 +152,7 @@ Future<void> kirimMasukan(String jenis, String isi) async {
             'name': '$akar/masukan/$id',
             'fields': {
               'uid': teks(u.uid),
-              'name': teks(u.nama),
+              'name': teks(_pendek(u.nama)),
               'jenis': teks(jenis),
               'isi': teks(isi),
             },
@@ -147,8 +164,119 @@ Future<void> kirimMasukan(String jenis, String isi) async {
         }
       ]
     },
-    token: '${t['id_token']}',
+    token: token,
   );
+}
+
+/* ---------- Cadangan akun & daftar anggota ---------- */
+
+Future<String> _akar() async =>
+    'projects/${(await _cfg())['projectId']}/databases/(default)/documents';
+
+/// Isi field "data" di users/{uid}. Kosong kalau dokumennya belum ada.
+Future<Map<String, dynamic>> _bacaData(Pengguna u, String token) async {
+  final akar = await _akar();
+  final r = await http.get(
+      Uri.parse('https://firestore.googleapis.com/v1/$akar/users/${u.uid}'),
+      headers: {'Authorization': 'Bearer $token'}).timeout(
+      const Duration(seconds: 20));
+  if (r.statusCode == 404) return {};
+  if (r.statusCode != 200) throw const GagalAkun('Cadangan tidak terbaca.');
+  final d = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+  final teks = d['fields']?['data']?['stringValue'] as String?;
+  return teks == null ? {} : jsonDecode(teks) as Map<String, dynamic>;
+}
+
+Future<void> _tulis(String jalur, Map<String, String> isi, String waktu,
+    String token) async {
+  final akar = await _akar();
+  await _kirim(
+    'https://firestore.googleapis.com/v1/$akar:commit',
+    {
+      'writes': [
+        {
+          'update': {
+            'name': '$akar/$jalur',
+            'fields': {
+              for (final e in isi.entries) e.key: {'stringValue': e.value},
+            },
+          },
+          'updateTransforms': [
+            {'fieldPath': waktu, 'setToServerValue': 'REQUEST_TIME'}
+          ],
+        }
+      ]
+    },
+    token: token,
+  );
+}
+
+/// Menyimpan favorit, playlist, dan hitungan ke akun. Data Rayora lama
+/// di dokumen yang sama dipertahankan.
+Future<void> cadangkan() async {
+  final u = pengguna.value;
+  if (u == null) return;
+  final p = await SharedPreferences.getInstance();
+  final token = await _token(u);
+  final data = await _bacaData(u, token);
+  // Sebelum pernah dipulihkan, gabungkan dulu supaya cadangan tidak tertimpa.
+  if (p.getBool('pulih') != true) {
+    final fl = data['fl'] as Map<String, dynamic>?;
+    if (fl != null) await gabungData(fl);
+  }
+  data['fl'] = dataLokal();
+  await _tulis(
+      'users/${u.uid}',
+      {'name': _pendek(u.nama), 'email': u.email, 'data': jsonEncode(data)},
+      'updatedAt',
+      token);
+  await p.setBool('pulih', true);
+}
+
+Future<void> _catatAnggota() async {
+  final u = pengguna.value;
+  if (u == null) return;
+  final token = await _token(u);
+  final kunci = (await _cfg())['apiKey'];
+  final d = await _kirim(
+      'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=$kunci',
+      {'idToken': token});
+  final saya = (d['users'] as List).first as Map<String, dynamic>;
+  final dibuat = int.tryParse('${saya['createdAt']}');
+  await _tulis(
+      'anggota/${u.uid}',
+      {
+        'name': _pendek(u.nama),
+        'email': '${saya['email']}',
+        'joined': dibuat == null
+            ? ''
+            : HttpDate.format(DateTime.fromMillisecondsSinceEpoch(dibuat)),
+      },
+      'seen',
+      token);
+}
+
+/// Dipanggil setelah masuk dan saat aplikasi dibuka.
+Future<void> sinkronAwal() async {
+  try {
+    await cadangkan();
+    await _catatAnggota();
+  } catch (e) {
+    debugPrint('Sinkron gagal: $e');
+  }
+}
+
+Timer? _tunda;
+
+/// Cadangkan otomatis beberapa detik setelah data berubah.
+void pantauPerubahan() {
+  Listenable.merge([suka, daftarPutar, hitungan]).addListener(() {
+    if (pengguna.value == null) return;
+    _tunda?.cancel();
+    _tunda = Timer(const Duration(seconds: 8), () {
+      cadangkan().catchError((Object e) => debugPrint('Cadangan gagal: $e'));
+    });
+  });
 }
 
 class LayarMasuk extends StatefulWidget {

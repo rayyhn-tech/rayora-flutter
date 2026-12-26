@@ -149,6 +149,45 @@ Future<void> tambahKePlaylist(BuildContext context, String id) async {
   }
 }
 
+Map<String, dynamic> dataLokal() => {
+      'suka': suka.value.toList(),
+      'playlist': daftarPutar.value,
+      'hitungan': hitungan.value,
+    };
+
+/// Menggabungkan cadangan dengan data di HP (tidak ada yang dibuang).
+Future<void> gabungData(Map<String, dynamic> d) async {
+  final p = await SharedPreferences.getInstance();
+  suka.value = {...suka.value, ...((d['suka'] as List?) ?? []).cast<String>()};
+  await p.setStringList('suka', suka.value.toList());
+  final daftar = {...daftarPutar.value};
+  for (final e in ((d['playlist'] as Map?) ?? {}).entries) {
+    final nama = e.key as String;
+    daftar[nama] = <String>{
+      ...?daftar[nama],
+      ...(e.value as List).cast<String>(),
+    }.toList();
+  }
+  await simpanDaftarPutar(daftar);
+  final h = {...hitungan.value};
+  for (final e in ((d['hitungan'] as Map?) ?? {}).entries) {
+    final k = e.key as String, n = (e.value as num).toInt();
+    if (n > (h[k] ?? 0)) h[k] = n;
+  }
+  hitungan.value = h;
+  await p.setString('hitungan', jsonEncode(h));
+}
+
+Future<void> hapusDataLokal() async {
+  final p = await SharedPreferences.getInstance();
+  for (final k in ['suka', 'playlist', 'hitungan']) {
+    await p.remove(k);
+  }
+  suka.value = {};
+  daftarPutar.value = {};
+  hitungan.value = {};
+}
+
 class Sampul extends StatelessWidget {
   const Sampul(this.lagu, {super.key, this.ukuran = 52, this.sudut = 12});
 
