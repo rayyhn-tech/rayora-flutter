@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 
+import 'admin.dart';
 import 'akun.dart';
 import 'halaman.dart';
 import 'kabar.dart';
@@ -11,6 +12,7 @@ import 'pembuka.dart';
 import 'mini.dart';
 import 'pemutar.dart';
 import 'sumber.dart';
+import 'tampilan.dart';
 import 'umum.dart';
 
 Future<void> main() async {
@@ -30,15 +32,17 @@ Future<void> main() async {
     await muatSuka();
     await muatHitungan();
     await muatAkun();
+    await muatTampilan();
     pantauPerubahan();
-    unawaited(sinkronAwal());
-    unawaited(muatKabar());
+    kabar.addListener(gabungLaguAdmin);
     await muatDaftarPutar();
     katalog.value = [...await sumber.ambil(), ...await muatLokal()];
     await pemutar.muat(katalog.value);
   } catch (e) {
     debugPrint('Gagal memuat: $e');
   }
+  unawaited(sinkronAwal());
+  unawaited(muatKabar());
   runApp(const RayoraApp());
 }
 

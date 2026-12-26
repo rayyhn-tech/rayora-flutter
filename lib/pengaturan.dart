@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'akun.dart';
+import 'tampilan.dart';
 import 'umum.dart';
 import 'wrapped.dart';
 
@@ -22,6 +23,16 @@ class HalamanPengaturan extends StatelessWidget {
               child: Icon(Icons.person_rounded, color: lime)),
           title: Text(u?.nama ?? 'Tanpa akun'),
           subtitle: Text(u?.email ?? 'Masuk untuk mengirim masukan'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.palette_outlined),
+          title: const Text('Tampilan'),
+          onTap: () => _buka(context, const HalamanTampilan()),
+        ),
+        ListTile(
+          leading: const Icon(Icons.help_outline_rounded),
+          title: const Text('Bantuan'),
+          onTap: () => _buka(context, const HalamanBantuan()),
         ),
         ListTile(
           leading: const Icon(Icons.bar_chart_rounded),

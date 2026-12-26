@@ -5,6 +5,7 @@ import 'antrean.dart';
 import 'ekualiser.dart';
 import 'lirik.dart';
 import 'story.dart';
+import 'tampilan.dart';
 import 'umum.dart';
 
 String _waktu(Duration d) =>
@@ -95,18 +96,21 @@ class _LayarPemutarState extends State<LayarPemutar>
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Column(children: [
                     const Spacer(),
-                    RotationTransition(
-                      turns: _putaran,
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.black,
-                          border: Border.all(color: garis, width: 2),
+                    if (gayaPiringan.value)
+                      RotationTransition(
+                        turns: _putaran,
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.black,
+                            border: Border.all(color: garis, width: 2),
+                          ),
+                          child: Sampul(m, ukuran: piring, sudut: piring),
                         ),
-                        child: Sampul(m, ukuran: piring, sudut: piring),
-                      ),
-                    ),
+                      )
+                    else
+                      Sampul(m, ukuran: piring, sudut: 24),
                     const Spacer(),
                     Row(children: [
                       Expanded(
@@ -199,6 +203,8 @@ class _LayarPemutarState extends State<LayarPemutar>
                             PopupMenuItem(value: 15, child: Text('15 menit')),
                             PopupMenuItem(value: 30, child: Text('30 menit')),
                             PopupMenuItem(value: 60, child: Text('60 menit')),
+                            PopupMenuItem(
+                                value: -1, child: Text('Setelah lagu ini')),
                             PopupMenuItem(value: 0, child: Text('Matikan')),
                           ],
                           child: ValueListenableBuilder<int>(
@@ -207,9 +213,9 @@ class _LayarPemutarState extends State<LayarPemutar>
                               padding: const EdgeInsets.all(8),
                               child: Row(children: [
                                 Icon(Icons.bedtime_outlined,
-                                    color: t > 0 ? lime : redup),
+                                    color: t != 0 ? lime : redup),
                                 const SizedBox(width: 6),
-                                Text(t > 0 ? '$t mnt' : 'Timer'),
+                                Text(t > 0 ? '$t mnt' : (t < 0 ? 'Lagu ini' : 'Timer')),
                               ]),
                             ),
                           ),

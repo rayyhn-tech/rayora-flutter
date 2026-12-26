@@ -15,6 +15,7 @@ class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
   final timer = ValueNotifier<int>(0);
   Timer? _tidur;
   String? _terhitung;
+  int? _batas; // indeks lagu untuk "Setelah lagu ini"
 
   /// Dipanggil sekali setiap lagu mulai didengar.
   void Function(String id)? saatDiputar;
@@ -22,6 +23,7 @@ class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
   Pemutar() {
     _pulihkanEq();
     _player.playbackEventStream.listen((_) {
+      _cekAkhirLagu();
       _lagu();
       _siarkan();
     }, onError: (Object e, StackTrace s) {});
@@ -209,8 +211,23 @@ class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
     saatDiputar?.call(id);
   }
 
+  void _cekAkhirLagu() {
+    if (timer.value != -1) return;
+    if (_player.processingState == ProcessingState.completed) {
+      timer.value = 0;
+    } else if (_player.currentIndex != _batas) {
+      timer.value = 0;
+      pause();
+    }
+  }
+
+  /// [menit] -1 berarti berhenti setelah lagu ini.
   void aturTimer(int menit) {
     _tidur?.cancel();
+    _batas = _player.currentIndex;
+    if (menit == -1 && _player.loopMode == LoopMode.one) {
+      _player.setLoopMode(LoopMode.off);
+    }
     timer.value = menit;
     if (menit > 0) {
       _tidur = Timer(Duration(minutes: menit), () {

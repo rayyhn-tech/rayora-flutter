@@ -41,6 +41,12 @@ Future<List<_Baris>> _cari(MediaItem m) async {
   return [for (final b in polos?.split('\n') ?? const <String>[]) _Baris(null, b)];
 }
 
+/// Baris lirik tanpa waktu, dipakai kartu Story.
+Future<List<String>> teksLirik(MediaItem m) async => [
+      for (final b in await _cari(m))
+        if (b.teks.trim().isNotEmpty) b.teks.trim(),
+    ];
+
 class HalamanLirik extends StatefulWidget {
   const HalamanLirik(this.lagu, {super.key});
 
