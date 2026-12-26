@@ -1,6 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 
+import 'lirik.dart';
 import 'umum.dart';
 
 String _waktu(Duration d) =>
@@ -31,7 +32,9 @@ class _LayarPemutarState extends State<LayarPemutar>
           stream: pemutar.queue,
           builder: (context, s) => ListView(
             padding: const EdgeInsets.symmetric(vertical: 12),
-            children: [for (final m in s.data ?? const <MediaItem>[]) BarisLagu(m)],
+            children: [for (final m in s.data ?? const <MediaItem>[])
+                BarisLagu(m, daftar: s.data)
+            ],
           ),
         ),
       );
@@ -40,7 +43,7 @@ class _LayarPemutarState extends State<LayarPemutar>
   Widget build(BuildContext context) {
     final lebar = MediaQuery.sizeOf(context).width;
     final tinggi = MediaQuery.sizeOf(context).height;
-    final piring = (lebar * .74).clamp(160.0, tinggi * .38).toDouble();
+    final piring = (lebar * .74).clamp(120.0, tinggi * .34).toDouble();
     return Scaffold(
       appBar: AppBar(
         backgroundColor: gelap,
@@ -165,7 +168,51 @@ class _LayarPemutarState extends State<LayarPemutar>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 32),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                  builder: (_) => HalamanLirik(m))),
+                          icon: const Icon(Icons.lyrics_outlined),
+                          label: const Text('Lirik'),
+                        ),
+                        PopupMenuButton<int>(
+                          tooltip: 'Timer tidur',
+                          color: panel,
+                          onSelected: pemutar.aturTimer,
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 15, child: Text('15 menit')),
+                            PopupMenuItem(value: 30, child: Text('30 menit')),
+                            PopupMenuItem(value: 60, child: Text('60 menit')),
+                            PopupMenuItem(value: 0, child: Text('Matikan')),
+                          ],
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: pemutar.timer,
+                            builder: (context, t, _) => Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Row(children: [
+                                Icon(Icons.bedtime_outlined,
+                                    color: t > 0 ? lime : redup),
+                                const SizedBox(width: 6),
+                                Text(t > 0 ? '$t mnt' : 'Timer'),
+                              ]),
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            const pilihan = [1.0, 1.25, 1.5, 0.75];
+                            final i = pilihan.indexOf(state?.speed ?? 1.0);
+                            pemutar.setSpeed(pilihan[(i + 1) % pilihan.length]);
+                          },
+                          child: Text('${state?.speed ?? 1.0}x'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
                   ]),
                 );
               },

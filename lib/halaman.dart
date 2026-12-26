@@ -1,6 +1,8 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 
+import 'mini.dart';
+import 'pengaturan.dart';
 import 'umum.dart';
 
 Widget _judul(String teks) => Padding(
@@ -35,10 +37,9 @@ class HalamanBeranda extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<List<MediaItem>>(
-        stream: pemutar.queue,
-        builder: (context, s) {
-          final lagu = s.data ?? const <MediaItem>[];
+  Widget build(BuildContext context) => ValueListenableBuilder<List<MediaItem>>(
+        valueListenable: katalog,
+        builder: (context, lagu, _) {
           return ListView(
             padding: const EdgeInsets.only(bottom: 16),
             children: [
@@ -47,7 +48,8 @@ class HalamanBeranda extends StatelessWidget {
                 child: Row(children: [
                   Image.asset('assets/logo.png', width: 42, height: 42),
                   const SizedBox(width: 12),
-                  Column(
+                  Expanded(
+                    child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(_salam,
@@ -57,6 +59,14 @@ class HalamanBeranda extends StatelessWidget {
                           style: TextStyle(
                               fontSize: 22, fontWeight: FontWeight.w800)),
                     ],
+                  )),
+                  IconButton(
+                    tooltip: 'Pengaturan',
+                    onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                            builder: (_) => const HalamanPengaturan())),
+                    icon: const Icon(Icons.settings_outlined),
                   ),
                 ]),
               ),
@@ -76,7 +86,7 @@ class HalamanBeranda extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: () => pemutar.putar(m.id),
+                        onTap: () => pemutar.putarDari(lagu, m.id),
                         child: Row(children: [
                           Sampul(m, ukuran: 56, sudut: 0),
                           const SizedBox(width: 8),
@@ -112,11 +122,11 @@ class _HalamanCariState extends State<HalamanCari> {
   String _kata = '';
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<List<MediaItem>>(
-        stream: pemutar.queue,
-        builder: (context, s) {
+  Widget build(BuildContext context) => ValueListenableBuilder<List<MediaItem>>(
+        valueListenable: katalog,
+        builder: (context, semua, _) {
           final k = _kata.trim().toLowerCase();
-          final hasil = (s.data ?? const <MediaItem>[])
+          final hasil = semua
               .where((m) =>
                   '${m.title} ${m.artist ?? ''}'.toLowerCase().contains(k))
               .toList();
@@ -149,26 +159,110 @@ class HalamanKoleksi extends StatelessWidget {
   const HalamanKoleksi({super.key});
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<List<MediaItem>>(
-        stream: pemutar.queue,
-        builder: (context, s) => ValueListenableBuilder<Set<String>>(
-          valueListenable: suka,
-          builder: (context, disukai, _) {
-            final lagu = (s.data ?? const <MediaItem>[])
-                .where((m) => disukai.contains(m.id))
-                .toList();
-            return ListView(children: [
-              _judul('Musik Favorit'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text('${lagu.length} lagu',
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([katalog, suka, daftarPutar]),
+        builder: (context, _) {
+          final favorit = katalog.value
+              .where((m) => suka.value.contains(m.id))
+              .toList();
+          return ListView(children: [
+            _judul('Playlist'),
+            ListTile(
+              leading: const Icon(Icons.add_box_rounded, color: lime, size: 40),
+              title: const Text('Buat playlist'),
+              onTap: () => buatPlaylist(context),
+            ),
+            for (final e in daftarPutar.value.entries)
+              ListTile(
+                leading: const Icon(Icons.queue_music_rounded,
+                    color: redup, size: 40),
+                title: Text(e.key),
+                subtitle: Text('${e.value.length} lagu',
                     style: const TextStyle(color: redup)),
+                onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                        builder: (_) => HalamanPlaylist(e.key))),
               ),
-              if (lagu.isEmpty)
-                const _Kosong('Tekan ikon hati untuk menyimpan lagu di sini'),
-              for (final m in lagu) BarisLagu(m),
+            _judul('Musik Favorit'),
+            if (favorit.isEmpty)
+              const _Kosong('Tekan ikon hati untuk menyimpan lagu di sini'),
+            for (final m in favorit) BarisLagu(m, daftar: favorit),
+          ]);
+        },
+      );
+}
+
+class HalamanPlaylist extends StatelessWidget {
+  const HalamanPlaylist(this.nama, {super.key});
+
+  final String nama;
+
+  Future<void> _hapusPlaylist(BuildContext context) async {
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: panel,
+        title: Text('Hapus "$nama"?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Batal')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Hapus')),
+        ],
+      ),
+    );
+    if (yakin != true || !context.mounted) return;
+    Navigator.pop(context);
+    await simpanDaftarPutar({...daftarPutar.value}..remove(nama));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          backgroundColor: gelap,
+          title: Text(nama),
+          actions: [
+            IconButton(
+                tooltip: 'Hapus playlist',
+                onPressed: () => _hapusPlaylist(context),
+                icon: const Icon(Icons.delete_outline_rounded)),
+          ],
+        ),
+        body: ListenableBuilder(
+          listenable: Listenable.merge([katalog, daftarPutar]),
+          builder: (context, _) {
+            final ids = daftarPutar.value[nama] ?? const <String>[];
+            final lagu = [
+              for (final id in ids) ...katalog.value.where((m) => m.id == id),
+            ];
+            if (lagu.isEmpty) {
+              return const _Kosong(
+                  'Masih kosong. Tambahkan lewat menu titik tiga di lagu.');
+            }
+            return ListView(children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: FilledButton.icon(
+                  onPressed: () => pemutar.putarDari(lagu, lagu.first.id),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('Putar semua'),
+                ),
+              ),
+              for (final m in lagu)
+                BarisLagu(
+                  m,
+                  daftar: lagu,
+                  hapus: () => simpanDaftarPutar({
+                    ...daftarPutar.value,
+                    nama: [...ids]..remove(m.id),
+                  }),
+                ),
             ]);
           },
         ),
+        bottomNavigationBar: const SafeArea(child: MiniPlayer()),
       );
 }

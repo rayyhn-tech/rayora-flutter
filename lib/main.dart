@@ -1,8 +1,9 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 
+import 'akun.dart';
 import 'halaman.dart';
-import 'layar_pemutar.dart';
+import 'mini.dart';
 import 'pemutar.dart';
 import 'sumber.dart';
 import 'umum.dart';
@@ -17,11 +18,16 @@ Future<void> main() async {
       androidNotificationOngoing: true,
     ),
   );
+  pemutar.saatDiputar = catatPutar;
   // Ganti sumber lagu di sini.
   final SumberLagu sumber = SumberKatalog();
   try {
     await muatSuka();
-    await pemutar.muat(await sumber.ambil());
+    await muatHitungan();
+    await muatAkun();
+    await muatDaftarPutar();
+    katalog.value = await sumber.ambil();
+    await pemutar.muat(katalog.value);
   } catch (e) {
     debugPrint('Gagal memuat: $e');
   }
@@ -44,7 +50,12 @@ class RayoraApp extends StatelessWidget {
               surface: gelap,
               onSurface: tinta),
         ),
-        home: const Kerangka(),
+        home: ListenableBuilder(
+          listenable: Listenable.merge([pengguna, tamu]),
+          builder: (context, _) => pengguna.value == null && !tamu.value
+              ? const LayarMasuk()
+              : const Kerangka(),
+        ),
       );
 }
 
@@ -93,64 +104,5 @@ class _KerangkaState extends State<Kerangka> {
             ],
           ),
         ]),
-      );
-}
-
-/// Muncul hanya setelah ada lagu yang dipilih.
-class MiniPlayer extends StatefulWidget {
-  const MiniPlayer({super.key});
-
-  @override
-  State<MiniPlayer> createState() => _MiniPlayerState();
-}
-
-class _MiniPlayerState extends State<MiniPlayer> {
-  bool _pernah = false;
-
-  @override
-  Widget build(BuildContext context) => StreamBuilder<PlaybackState>(
-        stream: pemutar.playbackState,
-        builder: (context, st) {
-          final main = st.data?.playing ?? false;
-          _pernah = _pernah || main;
-          return StreamBuilder<MediaItem?>(
-            stream: pemutar.mediaItem,
-            builder: (context, s) {
-              final m = s.data;
-              if (m == null || !_pernah) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                child: Material(
-                  color: panel,
-                  borderRadius: BorderRadius.circular(16),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.only(left: 10, right: 6),
-                    leading: Sampul(m, ukuran: 44),
-                    title: Text(m.title,
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(m.artist ?? '',
-                        maxLines: 1, style: const TextStyle(color: redup)),
-                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      IconButton.filled(
-                          tooltip: main ? 'Jeda' : 'Putar',
-                          onPressed: main ? pemutar.pause : pemutar.play,
-                          icon: Icon(main
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded)),
-                      IconButton(
-                          tooltip: 'Berikutnya',
-                          onPressed: pemutar.skipToNext,
-                          icon: const Icon(Icons.skip_next_rounded)),
-                    ]),
-                    onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                            builder: (_) => const LayarPemutar())),
-                  ),
-                ),
-              );
-            },
-          );
-        },
       );
 }

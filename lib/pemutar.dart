@@ -1,16 +1,31 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 /// Pemutar yang tetap jalan di latar belakang dan punya notifikasi.
 class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
   final _player = AudioPlayer();
 
+  /// Menit timer tidur yang aktif (0 = mati).
+  final timer = ValueNotifier<int>(0);
+  Timer? _tidur;
+  String? _terhitung;
+
+  /// Dipanggil sekali setiap lagu mulai didengar.
+  void Function(String id)? saatDiputar;
+
   Pemutar() {
     _player.playbackEventStream.listen((_) {
       _lagu();
       _siarkan();
     }, onError: (Object e, StackTrace s) {});
-    _player.playingStream.listen((_) => _siarkan());
+    _player.playingStream.listen((_) {
+      _hitung();
+      _siarkan();
+    });
+    _player.speedStream.listen((_) => _siarkan());
     _player.shuffleModeEnabledStream.listen((_) => _siarkan());
     _player.loopModeStream.listen((_) => _siarkan());
   }
@@ -22,9 +37,20 @@ class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
         [for (final m in lagu) AudioSource.uri(Uri.parse(m.id))]);
   }
 
-  Future<void> putar(String id) async {
-    final i = queue.value.indexWhere((m) => m.id == id);
-    if (i >= 0) await skipToQueueItem(i);
+  /// Memutar [daftar] mulai dari lagu [id].
+  Future<void> putarDari(List<MediaItem> daftar, String id) async {
+    final i = daftar.indexWhere((m) => m.id == id);
+    if (i < 0) return;
+    final sama = daftar.length == queue.value.length &&
+        List.generate(daftar.length, (n) => daftar[n].id == queue.value[n].id)
+            .every((x) => x);
+    if (sama) return skipToQueueItem(i);
+    queue.add(List.of(daftar));
+    await _player.setAudioSources(
+        [for (final m in daftar) AudioSource.uri(Uri.parse(m.id))],
+        initialIndex: i);
+    if (_player.shuffleModeEnabled) await _player.shuffle();
+    play();
   }
 
   @override
@@ -84,7 +110,29 @@ class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (lama?.id != baru.id || lama?.duration != baru.duration) {
       mediaItem.add(baru);
     }
+    _hitung();
   }
+
+  void _hitung() {
+    final id = mediaItem.value?.id;
+    if (!_player.playing || id == null || id == _terhitung) return;
+    _terhitung = id;
+    saatDiputar?.call(id);
+  }
+
+  void aturTimer(int menit) {
+    _tidur?.cancel();
+    timer.value = menit;
+    if (menit > 0) {
+      _tidur = Timer(Duration(minutes: menit), () {
+        timer.value = 0;
+        pause();
+      });
+    }
+  }
+
+  @override
+  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
 
   void _siarkan() {
     final selesai = _player.processingState == ProcessingState.completed;

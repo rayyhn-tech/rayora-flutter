@@ -1,3 +1,5 @@
-# Rayora Flutter (tahap 1)
+# Rayora Flutter (tahap 4)
 
-Pemutar dengan latar belakang (just_audio + audio_service). Lagu diatur di assets/katalog.json.
+APK dibuat otomatis lewat GitHub Actions.
+Lagu diatur di assets/katalog.json atau lib/sumber.dart.
+Akun memakai Firebase proyek Rayora (lib/akun.dart).

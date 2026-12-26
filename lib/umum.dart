@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,6 +30,123 @@ Future<void> gantiSuka(String id) async {
   suka.value = baru;
   final p = await SharedPreferences.getInstance();
   await p.setStringList('suka', baru.toList());
+}
+
+/// Semua lagu dari sumber. Antrean pemutar bisa berbeda (misalnya playlist).
+final katalog = ValueNotifier<List<MediaItem>>(const []);
+
+/// Playlist buatan pengguna: nama -> daftar id lagu.
+final daftarPutar = ValueNotifier<Map<String, List<String>>>({});
+
+/// Berapa kali tiap lagu diputar (id -> jumlah).
+final hitungan = ValueNotifier<Map<String, int>>({});
+
+Future<void> muatHitungan() async {
+  final p = await SharedPreferences.getInstance();
+  final data = jsonDecode(p.getString('hitungan') ?? '{}') as Map<String, dynamic>;
+  hitungan.value = data.cast<String, int>();
+}
+
+Future<void> catatPutar(String id) async {
+  hitungan.value = {...hitungan.value, id: (hitungan.value[id] ?? 0) + 1};
+  final p = await SharedPreferences.getInstance();
+  await p.setString('hitungan', jsonEncode(hitungan.value));
+}
+
+Future<void> muatDaftarPutar() async {
+  final p = await SharedPreferences.getInstance();
+  final data = jsonDecode(p.getString('playlist') ?? '{}') as Map<String, dynamic>;
+  daftarPutar.value = {
+    for (final e in data.entries) e.key: (e.value as List).cast<String>(),
+  };
+}
+
+Future<void> simpanDaftarPutar(Map<String, List<String>> baru) async {
+  daftarPutar.value = baru;
+  final p = await SharedPreferences.getInstance();
+  await p.setString('playlist', jsonEncode(baru));
+}
+
+/// Membuat playlist, mengembalikan namanya, atau null kalau dibatalkan.
+Future<String?> buatPlaylist(BuildContext context) async {
+  final nama = await showDialog<String>(
+      context: context, builder: (_) => const _DialogNama());
+  if (nama == null || nama.isEmpty) return null;
+  if (!daftarPutar.value.containsKey(nama)) {
+    await simpanDaftarPutar({...daftarPutar.value, nama: <String>[]});
+  }
+  return nama;
+}
+
+class _DialogNama extends StatefulWidget {
+  const _DialogNama();
+
+  @override
+  State<_DialogNama> createState() => _DialogNamaState();
+}
+
+class _DialogNamaState extends State<_DialogNama> {
+  final _teks = TextEditingController();
+
+  @override
+  void dispose() {
+    _teks.dispose();
+    super.dispose();
+  }
+
+  void _simpan() => Navigator.pop(context, _teks.text.trim());
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text('Playlist baru'),
+        content: TextField(
+          controller: _teks,
+          autofocus: true,
+          maxLength: 40,
+          onSubmitted: (_) => _simpan(),
+          decoration: const InputDecoration(hintText: 'Nama playlist'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal')),
+          FilledButton(onPressed: _simpan, child: const Text('Buat')),
+        ],
+      );
+}
+
+Future<void> tambahKePlaylist(BuildContext context, String id) async {
+  const baru = '\u0000baru';
+  var nama = await showDialog<String>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      backgroundColor: panel,
+      title: const Text('Tambah ke playlist'),
+      children: [
+        for (final n in daftarPutar.value.keys)
+          SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, n), child: Text(n)),
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(context, baru),
+          child: const Text('+ Playlist baru', style: TextStyle(color: lime)),
+        ),
+      ],
+    ),
+  );
+  if (nama == baru) {
+    if (!context.mounted) return;
+    nama = await buatPlaylist(context);
+  }
+  if (nama == null) return;
+  final isi = daftarPutar.value[nama] ?? const <String>[];
+  if (!isi.contains(id)) {
+    await simpanDaftarPutar({...daftarPutar.value, nama: [...isi, id]});
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Ada di "$nama"')));
+  }
 }
 
 class Sampul extends StatelessWidget {
@@ -90,9 +209,15 @@ class TombolSuka extends StatelessWidget {
 }
 
 class BarisLagu extends StatelessWidget {
-  const BarisLagu(this.lagu, {super.key});
+  const BarisLagu(this.lagu, {super.key, this.daftar, this.hapus});
 
   final MediaItem lagu;
+
+  /// Antrean yang diputar saat baris ditekan. Kosong berarti semua lagu.
+  final List<MediaItem>? daftar;
+
+  /// Kalau diisi, menu menampilkan "Hapus dari playlist".
+  final VoidCallback? hapus;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<MediaItem?>(
@@ -111,8 +236,24 @@ class BarisLagu extends StatelessWidget {
           ),
           subtitle: Text(lagu.artist ?? '',
               maxLines: 1, style: const TextStyle(color: redup)),
-          trailing: TombolSuka(lagu.id),
-          onTap: () => pemutar.putar(lagu.id),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            TombolSuka(lagu.id),
+            PopupMenuButton<String>(
+              tooltip: 'Menu lagu',
+              color: panel,
+              onSelected: (v) => v == 'hapus'
+                  ? hapus?.call()
+                  : tambahKePlaylist(context, lagu.id),
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                    value: 'tambah', child: Text('Tambah ke playlist')),
+                if (hapus != null)
+                  const PopupMenuItem(
+                      value: 'hapus', child: Text('Hapus dari playlist')),
+              ],
+            ),
+          ]),
+          onTap: () => pemutar.putarDari(daftar ?? katalog.value, lagu.id),
         ),
       );
 }
