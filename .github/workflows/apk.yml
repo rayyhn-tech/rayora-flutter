@@ -17,7 +17,7 @@ jobs:
           flutter create --platforms=android --org com.rayhan --project-name rayora_flutter .
           cp /tmp/main.dart lib/main.dart
           rm -rf test
-          flutter pub add just_audio audio_service
+          flutter pub add just_audio audio_service shared_preferences
           python3 siapkan.py
           flutter build apk --release
       - uses: actions/upload-artifact@v4

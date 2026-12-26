@@ -6,17 +6,13 @@ class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
   final _player = AudioPlayer();
 
   Pemutar() {
-    _player.playbackEventStream.listen((_) => _siarkan(),
-        onError: (Object e, StackTrace s) {});
+    _player.playbackEventStream.listen((_) {
+      _lagu();
+      _siarkan();
+    }, onError: (Object e, StackTrace s) {});
     _player.playingStream.listen((_) => _siarkan());
-    _player.currentIndexStream.listen((i) {
-      final q = queue.value;
-      if (i != null && i < q.length) mediaItem.add(q[i]);
-    });
-    _player.durationStream.listen((d) {
-      final m = mediaItem.value;
-      if (d != null && m != null) mediaItem.add(m.copyWith(duration: d));
-    });
+    _player.shuffleModeEnabledStream.listen((_) => _siarkan());
+    _player.loopModeStream.listen((_) => _siarkan());
   }
 
   Future<void> muat(List<MediaItem> lagu) async {
@@ -26,8 +22,18 @@ class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
         [for (final m in lagu) AudioSource.uri(Uri.parse(m.id))]);
   }
 
+  Future<void> putar(String id) async {
+    final i = queue.value.indexWhere((m) => m.id == id);
+    if (i >= 0) await skipToQueueItem(i);
+  }
+
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() async {
+    if (_player.processingState == ProcessingState.completed) {
+      await _player.seek(Duration.zero, index: _player.currentIndex);
+    }
+    await _player.play();
+  }
 
   @override
   Future<void> pause() => _player.pause();
@@ -48,32 +54,69 @@ class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
   }
 
   @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
+    final aktif = shuffleMode != AudioServiceShuffleMode.none;
+    if (aktif) await _player.shuffle();
+    await _player.setShuffleModeEnabled(aktif);
+  }
+
+  @override
+  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
+    await _player.setLoopMode(switch (repeatMode) {
+      AudioServiceRepeatMode.none => LoopMode.off,
+      AudioServiceRepeatMode.one => LoopMode.one,
+      _ => LoopMode.all,
+    });
+  }
+
+  @override
   Future<void> stop() async {
     await _player.stop();
     await super.stop();
   }
 
+  void _lagu() {
+    final i = _player.currentIndex;
+    final q = queue.value;
+    if (i == null || i >= q.length) return;
+    final baru = q[i].copyWith(duration: _player.duration);
+    final lama = mediaItem.value;
+    if (lama?.id != baru.id || lama?.duration != baru.duration) {
+      mediaItem.add(baru);
+    }
+  }
+
   void _siarkan() {
+    final selesai = _player.processingState == ProcessingState.completed;
+    final jalan = _player.playing && !selesai;
     playbackState.add(PlaybackState(
       controls: [
         MediaControl.skipToPrevious,
-        _player.playing ? MediaControl.pause : MediaControl.play,
+        jalan ? MediaControl.pause : MediaControl.play,
         MediaControl.skipToNext,
       ],
       systemActions: const {MediaAction.seek},
       androidCompactActionIndices: const [0, 1, 2],
-      processingState: const {
-        ProcessingState.idle: AudioProcessingState.idle,
-        ProcessingState.loading: AudioProcessingState.loading,
-        ProcessingState.buffering: AudioProcessingState.buffering,
-        ProcessingState.ready: AudioProcessingState.ready,
-        ProcessingState.completed: AudioProcessingState.completed,
-      }[_player.processingState]!,
-      playing: _player.playing,
+      processingState: switch (_player.processingState) {
+        ProcessingState.idle => AudioProcessingState.idle,
+        ProcessingState.loading => AudioProcessingState.loading,
+        ProcessingState.buffering => AudioProcessingState.buffering,
+        ProcessingState.ready => AudioProcessingState.ready,
+        ProcessingState.completed => AudioProcessingState.completed,
+      },
+      playing: jalan,
       updatePosition: _player.position,
       bufferedPosition: _player.bufferedPosition,
       speed: _player.speed,
       queueIndex: _player.currentIndex,
+      shuffleMode: _player.shuffleModeEnabled
+          ? AudioServiceShuffleMode.all
+          : AudioServiceShuffleMode.none,
+      repeatMode: switch (_player.loopMode) {
+        LoopMode.off => AudioServiceRepeatMode.none,
+        LoopMode.one => AudioServiceRepeatMode.one,
+        LoopMode.all => AudioServiceRepeatMode.all,
+      },
     ));
   }
 }

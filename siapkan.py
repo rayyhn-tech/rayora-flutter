@@ -31,3 +31,8 @@ if 'assets/katalog.json' not in s:
         s += '\nflutter:\n  assets:\n    - assets/\n'
     s = s.replace('    - assets/\n', '    - assets/  # termasuk assets/katalog.json\n', 1)
     p.write_text(s)
+
+# Ikon aplikasi memakai logo Rayora.
+import shutil
+for d in pathlib.Path('android/app/src/main/res').glob('mipmap-*dpi'):
+    shutil.copy('assets/ikon.png', d / 'ic_launcher.png')
