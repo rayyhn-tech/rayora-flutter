@@ -1,4 +1,4 @@
-# Rayora Flutter (tahap 6)
+# Rayora Flutter (tahap 7)
 
 APK dibuat otomatis lewat GitHub Actions.
 Lagu diatur di assets/katalog.json atau lib/sumber.dart.

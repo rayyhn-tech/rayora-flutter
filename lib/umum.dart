@@ -4,7 +4,9 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'lokal.dart';
 import 'pemutar.dart';
+import 'story.dart';
 
 const lime = Color(0xFFBBEF1F);
 const gelap = Color(0xFF0E0E0F);
@@ -45,9 +47,16 @@ Future<void> muatHitungan() async {
   final p = await SharedPreferences.getInstance();
   final data = jsonDecode(p.getString('hitungan') ?? '{}') as Map<String, dynamic>;
   hitungan.value = data.cast<String, int>();
+  riwayat.value = p.getStringList('riwayat') ?? const <String>[];
 }
 
+/// Id lagu yang terakhir diputar, terbaru di depan.
+final riwayat = ValueNotifier<List<String>>(const []);
+
 Future<void> catatPutar(String id) async {
+  riwayat.value =
+      [id, ...riwayat.value.where((x) => x != id)].take(10).toList();
+  (await SharedPreferences.getInstance()).setStringList('riwayat', riwayat.value);
   hitungan.value = {...hitungan.value, id: (hitungan.value[id] ?? 0) + 1};
   final p = await SharedPreferences.getInstance();
   await p.setString('hitungan', jsonEncode(hitungan.value));
@@ -78,15 +87,29 @@ Future<String?> buatPlaylist(BuildContext context) async {
   return nama;
 }
 
+Future<String?> gantiNamaPlaylist(BuildContext context, String lama) async {
+  final nama = await showDialog<String>(
+      context: context, builder: (_) => _DialogNama(awal: lama));
+  if (nama == null || nama.isEmpty || nama == lama) return null;
+  if (daftarPutar.value.containsKey(nama)) return null;
+  await simpanDaftarPutar({
+    for (final e in daftarPutar.value.entries)
+      e.key == lama ? nama : e.key: e.value,
+  });
+  return nama;
+}
+
 class _DialogNama extends StatefulWidget {
-  const _DialogNama();
+  const _DialogNama({this.awal = ''});
+
+  final String awal;
 
   @override
   State<_DialogNama> createState() => _DialogNamaState();
 }
 
 class _DialogNamaState extends State<_DialogNama> {
-  final _teks = TextEditingController();
+  late final _teks = TextEditingController(text: widget.awal);
 
   @override
   void dispose() {
@@ -99,7 +122,7 @@ class _DialogNamaState extends State<_DialogNama> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         backgroundColor: panel,
-        title: const Text('Playlist baru'),
+        title: Text(widget.awal.isEmpty ? 'Playlist baru' : 'Ganti nama'),
         content: TextField(
           controller: _teks,
           autofocus: true,
@@ -111,7 +134,7 @@ class _DialogNamaState extends State<_DialogNama> {
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Batal')),
-          FilledButton(onPressed: _simpan, child: const Text('Buat')),
+          FilledButton(onPressed: _simpan, child: const Text('Simpan')),
         ],
       );
 }
@@ -180,12 +203,13 @@ Future<void> gabungData(Map<String, dynamic> d) async {
 
 Future<void> hapusDataLokal() async {
   final p = await SharedPreferences.getInstance();
-  for (final k in ['suka', 'playlist', 'hitungan']) {
+  for (final k in ['suka', 'playlist', 'hitungan', 'riwayat']) {
     await p.remove(k);
   }
   suka.value = {};
   daftarPutar.value = {};
   hitungan.value = {};
+  riwayat.value = const [];
 }
 
 class Sampul extends StatelessWidget {
@@ -280,15 +304,40 @@ class BarisLagu extends StatelessWidget {
             PopupMenuButton<String>(
               tooltip: 'Menu lagu',
               color: panel,
-              onSelected: (v) => v == 'hapus'
-                  ? hapus?.call()
-                  : tambahKePlaylist(context, lagu.id),
+              onSelected: (v) {
+                switch (v) {
+                  case 'berikutnya':
+                    pemutar.sisipkan(lagu, berikutnya: true);
+                  case 'antre':
+                    pemutar.sisipkan(lagu, berikutnya: false);
+                  case 'tambah':
+                    tambahKePlaylist(context, lagu.id);
+                  case 'story':
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                            builder: (_) => HalamanStory(lagu)));
+                  case 'hapus':
+                    hapus?.call();
+                  case 'buang':
+                    hapusLokal(lagu.id);
+                }
+              },
               itemBuilder: (_) => [
                 const PopupMenuItem(
+                    value: 'berikutnya', child: Text('Putar berikutnya')),
+                const PopupMenuItem(
+                    value: 'antre', child: Text('Tambah ke antrean')),
+                const PopupMenuItem(
                     value: 'tambah', child: Text('Tambah ke playlist')),
+                const PopupMenuItem(
+                    value: 'story', child: Text('Kartu untuk Story')),
                 if (hapus != null)
                   const PopupMenuItem(
                       value: 'hapus', child: Text('Hapus dari playlist')),
+                if (lagu.id.startsWith('file:'))
+                  const PopupMenuItem(
+                      value: 'buang', child: Text('Hapus dari Rayora')),
               ],
             ),
           ]),

@@ -9,7 +9,7 @@ import 'akun.dart';
 import 'umum.dart';
 
 /// Naikkan setiap merilis APK baru.
-const versiApp = 6;
+const versiApp = 7;
 
 /// Isi yang diatur admin di dashboard (dokumen musik/content).
 final kabar = ValueNotifier<Map<String, dynamic>>(const {});

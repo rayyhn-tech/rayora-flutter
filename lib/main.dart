@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'akun.dart';
 import 'halaman.dart';
 import 'kabar.dart';
+import 'lokal.dart';
+import 'pembuka.dart';
 import 'mini.dart';
 import 'pemutar.dart';
 import 'sumber.dart';
@@ -32,7 +34,7 @@ Future<void> main() async {
     unawaited(sinkronAwal());
     unawaited(muatKabar());
     await muatDaftarPutar();
-    katalog.value = await sumber.ambil();
+    katalog.value = [...await sumber.ambil(), ...await muatLokal()];
     await pemutar.muat(katalog.value);
   } catch (e) {
     debugPrint('Gagal memuat: $e');
@@ -56,11 +58,13 @@ class RayoraApp extends StatelessWidget {
               surface: gelap,
               onSurface: tinta),
         ),
-        home: ListenableBuilder(
-          listenable: Listenable.merge([pengguna, tamu]),
-          builder: (context, _) => pengguna.value == null && !tamu.value
-              ? const LayarMasuk()
-              : const Kerangka(),
+        home: Pembuka(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([pengguna, tamu]),
+            builder: (context, _) => pengguna.value == null && !tamu.value
+                ? const LayarMasuk()
+                : const Kerangka(),
+          ),
         ),
       );
 }

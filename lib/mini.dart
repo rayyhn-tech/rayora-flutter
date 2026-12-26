@@ -26,7 +26,13 @@ class _MiniPlayerState extends State<MiniPlayer> {
             builder: (context, s) {
               final m = s.data;
               if (m == null || !_pernah) return const SizedBox.shrink();
-              return Padding(
+              return GestureDetector(
+                onHorizontalDragEnd: (d) {
+                  final laju = d.primaryVelocity ?? 0;
+                  if (laju < -200) pemutar.skipToNext();
+                  if (laju > 200) pemutar.skipToPrevious();
+                },
+                child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
                 child: Material(
                   color: panel,
@@ -56,6 +62,7 @@ class _MiniPlayerState extends State<MiniPlayer> {
                             builder: (_) => const LayarPemutar())),
                   ),
                 ),
+              ),
               );
             },
           );

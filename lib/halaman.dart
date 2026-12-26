@@ -1,7 +1,9 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 
+import 'artis.dart';
 import 'kabar.dart';
+import 'lokal.dart';
 import 'mini.dart';
 import 'pengaturan.dart';
 import 'umum.dart';
@@ -107,10 +109,53 @@ class HalamanBeranda extends StatelessWidget {
                     ),
                 ],
               ),
+              const _Terakhir(),
               if (lagu.isNotEmpty) _judul('Rekomendasi'),
               for (final m in lagu) BarisLagu(m),
             ],
           );
+        },
+      );
+}
+
+class _Terakhir extends StatelessWidget {
+  const _Terakhir();
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([riwayat, katalog]),
+        builder: (context, _) {
+          final lagu = [
+            for (final id in riwayat.value)
+              ...katalog.value.where((m) => m.id == id),
+          ];
+          if (lagu.isEmpty) return const SizedBox.shrink();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _judul('Terakhir diputar'),
+            SizedBox(
+              height: 150,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: lagu.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (context, i) => InkWell(
+                  onTap: () => pemutar.putarDari(katalog.value, lagu[i].id),
+                  child: SizedBox(
+                    width: 110,
+                    child: Column(children: [
+                      Sampul(lagu[i], ukuran: 110, sudut: 16),
+                      const SizedBox(height: 6),
+                      Text(lagu[i].title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ]);
         },
       );
 }
@@ -169,7 +214,17 @@ class HalamanKoleksi extends StatelessWidget {
           final favorit = katalog.value
               .where((m) => suka.value.contains(m.id))
               .toList();
+          final artis = {for (final m in katalog.value) m.artist ?? ''}
+            ..remove('');
           return ListView(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: FilledButton.icon(
+                onPressed: () => tambahDariHp(context),
+                icon: const Icon(Icons.file_upload_rounded),
+                label: const Text('Tambah lagu dari HP'),
+              ),
+            ),
             _judul('Playlist'),
             ListTile(
               leading: const Icon(Icons.add_box_rounded, color: lime, size: 40),
@@ -192,6 +247,16 @@ class HalamanKoleksi extends StatelessWidget {
             if (favorit.isEmpty)
               const _Kosong('Tekan ikon hati untuk menyimpan lagu di sini'),
             for (final m in favorit) BarisLagu(m, daftar: favorit),
+            _judul('Artis'),
+            for (final a in artis)
+              ListTile(
+                leading: const CircleAvatar(
+                    backgroundColor: panel,
+                    child: Icon(Icons.person_rounded, color: lime)),
+                title: Text(a),
+                onTap: () => Navigator.push(context,
+                    MaterialPageRoute<void>(builder: (_) => HalamanArtis(a))),
+              ),
           ]);
         },
       );
@@ -229,6 +294,17 @@ class HalamanPlaylist extends StatelessWidget {
           backgroundColor: gelap,
           title: Text(nama),
           actions: [
+            IconButton(
+                tooltip: 'Ganti nama',
+                onPressed: () async {
+                  final baru = await gantiNamaPlaylist(context, nama);
+                  if (baru == null || !context.mounted) return;
+                  Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute<void>(
+                          builder: (_) => HalamanPlaylist(baru)));
+                },
+                icon: const Icon(Icons.edit_rounded)),
             IconButton(
                 tooltip: 'Hapus playlist',
                 onPressed: () => _hapusPlaylist(context),

@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Pemutar yang tetap jalan di latar belakang dan punya notifikasi.
 class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
-  final _player = AudioPlayer();
+  final ekualiser = AndroidEqualizer();
+  late final _player = AudioPlayer(
+      audioPipeline: AudioPipeline(androidAudioEffects: [ekualiser]));
 
   /// Menit timer tidur yang aktif (0 = mati).
   final timer = ValueNotifier<int>(0);
@@ -17,6 +20,7 @@ class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
   void Function(String id)? saatDiputar;
 
   Pemutar() {
+    _pulihkanEq();
     _player.playbackEventStream.listen((_) {
       _lagu();
       _siarkan();
@@ -35,6 +39,91 @@ class Pemutar extends BaseAudioHandler with QueueHandler, SeekHandler {
     if (lagu.isEmpty) return;
     await _player.setAudioSources(
         [for (final m in lagu) AudioSource.uri(Uri.parse(m.id))]);
+  }
+
+  /* ---------- Antrean ---------- */
+
+  Future<void> sisipkan(MediaItem m, {required bool berikutnya}) async {
+    final q = List.of(queue.value);
+    if (q.isEmpty) return putarDari([m], m.id);
+    final di = berikutnya ? (_player.currentIndex ?? -1) + 1 : q.length;
+    q.insert(di, m);
+    queue.add(q);
+    await _player.insertAudioSource(di, AudioSource.uri(Uri.parse(m.id)));
+    _lagu();
+  }
+
+  Future<void> pindah(int dari, int ke) async {
+    if (dari == ke) return;
+    final q = List.of(queue.value);
+    q.insert(ke, q.removeAt(dari));
+    queue.add(q);
+    await _player.moveAudioSource(dari, ke);
+    _lagu();
+  }
+
+  Future<void> buang(int i) async {
+    final q = List.of(queue.value);
+    if (q.length <= 1) return;
+    q.removeAt(i);
+    queue.add(q);
+    await _player.removeAudioSourceAt(i);
+    _lagu();
+  }
+
+  /// Mengeluarkan lagu yang berkasnya dihapus.
+  Future<void> buangId(String id, List<MediaItem> cadangan) async {
+    for (var i = queue.value.length - 1; i >= 0; i--) {
+      if (queue.value[i].id != id) continue;
+      if (queue.value.length > 1) {
+        await buang(i);
+      } else {
+        await pause();
+        await muat(cadangan);
+      }
+    }
+  }
+
+  /* ---------- Ekualiser ---------- */
+
+  Future<void> _pulihkanEq() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final data = await ekualiser.parameters;
+      final simpan = p.getStringList('eq') ?? const <String>[];
+      for (var i = 0; i < data.bands.length && i < simpan.length; i++) {
+        await data.bands[i].setGain(double.tryParse(simpan[i]) ?? 0);
+      }
+      await ekualiser.setEnabled(p.getBool('eqAktif') ?? false);
+    } catch (e) {
+      debugPrint('Ekualiser: $e');
+    }
+  }
+
+  Future<void> nyalakanEq(bool aktif) async {
+    await ekualiser.setEnabled(aktif);
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('eqAktif', aktif);
+  }
+
+  Future<void> simpanEq() async {
+    final data = await ekualiser.parameters;
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList('eq', [for (final b in data.bands) '${b.gain}']);
+  }
+
+  Future<void> presetEq(String nama) async {
+    final data = await ekualiser.parameters;
+    final kuat = data.maxDecibels * .5;
+    for (final b in data.bands) {
+      final f = b.centerFrequency;
+      final naik = (nama == 'Bass' && f < 300) ||
+          (nama == 'Vokal' && f >= 300 && f <= 4000) ||
+          (nama == 'Treble' && f > 4000);
+      await b.setGain(naik ? kuat : 0);
+    }
+    await nyalakanEq(true);
+    await simpanEq();
   }
 
   /// Memutar [daftar] mulai dari lagu [id].

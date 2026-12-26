@@ -1,7 +1,10 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 
+import 'antrean.dart';
+import 'ekualiser.dart';
 import 'lirik.dart';
+import 'story.dart';
 import 'umum.dart';
 
 String _waktu(Duration d) =>
@@ -28,15 +31,7 @@ class _LayarPemutarState extends State<LayarPemutar>
   void _antrean() => showModalBottomSheet<void>(
         context: context,
         backgroundColor: panel,
-        builder: (context) => StreamBuilder<List<MediaItem>>(
-          stream: pemutar.queue,
-          builder: (context, s) => ListView(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            children: [for (final m in s.data ?? const <MediaItem>[])
-                BarisLagu(m, daftar: s.data)
-            ],
-          ),
-        ),
+        builder: (_) => const LembarAntrean(),
       );
 
   @override
@@ -52,10 +47,27 @@ class _LayarPemutarState extends State<LayarPemutar>
           onPressed: () => Navigator.pop(context),
           icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32),
         ),
-        centerTitle: true,
-        title: const Text('SEDANG DIPUTAR',
-            style: TextStyle(fontSize: 12, letterSpacing: 2, color: redup)),
         actions: [
+          StreamBuilder<MediaItem?>(
+            stream: pemutar.mediaItem,
+            builder: (context, s) => IconButton(
+              tooltip: 'Kartu untuk Story',
+              onPressed: s.data == null
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                          builder: (_) => HalamanStory(s.data!))),
+              icon: const Icon(Icons.ios_share_rounded),
+            ),
+          ),
+          IconButton(
+              tooltip: 'Ekualiser',
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                      builder: (_) => const HalamanEkualiser())),
+              icon: const Icon(Icons.equalizer_rounded)),
           IconButton(
               tooltip: 'Antrean',
               onPressed: _antrean,
